@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Extractor — pull every image from a website in HD</title>
+<style>
+  :root {
+    --bg: #f5f4f0; --panel: #ffffff; --ink: #17171a; --muted: #6b6b74; --line: #e3e1da;
+    --accent: #2f54eb; --accent-ink: #fff; --accent-soft: #e8edff; --ok: #12805c; --warn: #b25b00; --bad: #c4314b;
+    --radius: 12px; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.05);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 28px 22px 80px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+  header p { margin: 0; color: var(--muted); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .input-card { padding: 18px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .tab { border: 0; background: none; padding: 8px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 500; }
+  .tab.active { color: var(--ink); border-bottom-color: var(--accent); }
+  .pane { display: none; } .pane.active { display: block; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  input[type=text], input[type=url], input[type=number], textarea, select {
+    border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 10px 12px; outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  #url { flex: 1; min-width: 240px; font-size: 16px; padding: 12px 14px; }
+  textarea { width: 100%; min-height: 120px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 9px 14px; cursor: pointer; font-weight: 500; white-space: nowrap; }
+  .btn:hover { border-color: #c9c6bc; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); padding: 12px 20px; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { color: var(--bad); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .opts { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 8px 12px; cursor: pointer; color: var(--muted); }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .opts input[type=number] { width: 78px; padding: 6px 8px; }
+  .crawl-only { display: contents; }
+  .crawl-only.hidden > * { display: none; }
+  .hint { color: var(--muted); font-size: 13px; }
+
+  .progress { margin-top: 16px; display: none; }
+  .progress.show { display: block; }
+  .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+  .bar.indef > i { width: 30%; animation: indef 1.2s infinite ease-in-out; }
+  @keyframes indef { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  .status { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .status span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  details.log { margin-top: 8px; font-size: 13px; }
+  details.log summary { cursor: pointer; color: var(--muted); }
+  #log { max-height: 220px; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  #log li { padding: 3px 0; border-bottom: 1px solid #f0eee8; display: flex; gap: 10px; }
+  #log li b { min-width: 64px; text-align: right; font-weight: 500; }
+  #log li.err b { color: var(--bad); }
+  #log li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .results { margin-top: 22px; display: none; }
+  .results.show { display: block; }
+  .toolbar { position: sticky; top: 0; z-index: 5; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+  .stats b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 4px 11px; font-size: 13px; cursor: pointer; }
+  .pill.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pill small { opacity: .6; margin-left: 3px; }
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); }
+  .filters input[type=number] { width: 72px; padding: 6px 8px; }
+  .filters input[type=text] { padding: 6px 10px; width: 180px; }
+  .filters select { padding: 6px 8px; }
+  .spacer { flex: 1; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-top: 14px; }
+  .tile { position: relative; background: var(--panel); border: 2px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: pointer; transition: border-color .12s, transform .12s; }
+  .tile:hover { border-color: #c9c6bc; }
+  .tile.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .tile.hidden { display: none; }
+  .thumb { aspect-ratio: 1 / 1; display: grid; place-items: center; background:
+      repeating-conic-gradient(#f1f0ec 0% 25%, #fafaf8 0% 50%) 50% / 18px 18px; }
+  .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .tile.loading .thumb::after { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; position: absolute; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .check { position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 6px; background: rgba(255,255,255,.92); border: 1.5px solid #bbb; display: grid; place-items: center; font-size: 13px; color: #fff; }
+  .tile.sel .check { background: var(--accent); border-color: var(--accent); }
+  .badges { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+  .badge { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; background: rgba(23,23,26,.8); color: #fff; border-radius: 5px; padding: 2px 6px; }
+  .badge.hd { background: var(--ok); }
+  .meta { padding: 8px 10px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); }
+  .meta b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .actions { position: absolute; bottom: 42px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity .12s; }
+  .tile:hover .actions { opacity: 1; }
+  .actions button { border: 0; background: rgba(255,255,255,.95); border-radius: 7px; padding: 5px 8px; font-size: 12px; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .empty { text-align: center; padding: 50px; color: var(--muted); }
+
+  .lightbox { position: fixed; inset: 0; background: rgba(12,12,14,.9); display: none; z-index: 50; grid-template-columns: 1fr 340px; }
+  .lightbox.show { display: grid; }
+  .lb-img { display: grid; place-items: center; padding: 24px; min-width: 0; min-height: 0; }
+  .lb-img img { max-width: 100%; max-height: calc(100vh - 48px); object-fit: contain; background: repeating-conic-gradient(#2a2a2e 0% 25%, #222226 0% 50%) 50% / 18px 18px; }
+  .lb-side { background: #fff; padding: 20px; overflow: auto; font-size: 13px; display: flex; flex-direction: column; gap: 12px; }
+  .lb-side h3 { margin: 0; font-size: 15px; }
+  .lb-side dl { margin: 0; display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; }
+  .lb-side dt { color: var(--muted); }
+  .lb-side dd { margin: 0; word-break: break-all; }
+  .lb-close { position: absolute; top: 14px; left: 14px; background: #fff; border: 0; border-radius: 50%; width: 36px; height: 36px; font-size: 18px; cursor: pointer; }
+  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.9); border: 0; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; font-size: 18px; }
+  .lb-prev { left: 14px; } .lb-next { right: 354px; }
+  .foot { text-align: center; color: var(--muted); font-size: 12.5px; padding: 0 20px 30px; }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 9px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 760px) {
+    .lightbox { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    .lb-side { max-height: 40vh; } .lb-next { right: 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Image Extractor</h1>
+    <p>Pull every image from a page — or a whole website — in the highest resolution available.</p>
+  </header>
+
+  <section class="card input-card">
+    <div class="tabs">
+      <button class="tab active" data-tab="single">Website URL</button>
+      <button class="tab" data-tab="bulk">Bulk URLs</button>
+      <button class="tab" data-tab="html">Paste HTML</button>
+    </div>
+
+    <div class="pane active" id="pane-single">
+      <form class="row" id="form-single">
+        <input id="url" type="text" placeholder="https://example.com" autocomplete="url" spellcheck="false">
+        <button class="btn primary" type="submit" id="go">Extract images</button>
+        <button class="btn danger" type="button" id="stop" style="display:none">Stop</button>
+      </form>
+    </div>
+    <div class="pane" id="pane-bulk">
+      <textarea id="bulk" placeholder="One URL per line&#10;https://example.com/page-1&#10;https://example.com/page-2"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="go-bulk">Extract from all</button>
+        <span class="hint">Up to 50 URLs. With “Whole site” on, each site is crawled.</span>
+      </div>
+    </div>
+    <div class="pane" id="pane-html">
+      <textarea id="html-in" placeholder="Paste page source (View Source → Select all → Copy) or any HTML/CSS"></textarea>
+      <div class="row" style="margin-top:10px">
+        <input id="html-base" type="text" placeholder="Page URL the HTML came from (to resolve relative links)" style="flex:1;min-width:240px">
+        <button class="btn primary" id="go-html">Extract from HTML</button>
+      </div>
+    </div>
+
+    <div class="opts">
+      <div class="seg" id="mode">
+        <button type="button" data-mode="single" class="on">This page only</button>
+        <button type="button" data-mode="crawl">Whole site (follow links)</button>
+      </div>
+      <span class="crawl-only hidden" id="crawl-opts">
+        <label>Max pages <input type="number" id="maxPages" value="50" min="1" max="2000"></label>
+        <label>Link depth <input type="number" id="depth" value="3" min="0" max="20"></label>
+        <label><input type="checkbox" id="sitemap" checked> Use sitemap</label>
+      </span>
+      <label title="Scans linked .css files for background images"><input type="checkbox" id="css" checked> CSS files</label>
+      <label title="Finds image URLs inside scripts / JSON data"><input type="checkbox" id="scripts" checked> Scripts &amp; JSON</label>
+      <label><input type="checkbox" id="svg" checked> Inline SVGs</label>
+      <label id="render-wrap" title="Loads the page in a real browser so JavaScript-built pages work. Requires: npm install puppeteer">
+        <input type="checkbox" id="render"> Render JavaScript <span class="hint" id="render-note"></span>
+      </label>
+    </div>
+
+    <div class="progress" id="progress">
+      <div class="bar indef" id="bar"><i></i></div>
+      <div class="status"><span id="status">Starting…</span><span id="pagecount"></span></div>
+      <details class="log"><summary>Pages scanned</summary><ul id="log"></ul></details>
+    </div>
+  </section>
+
+  <section class="results" id="results">
+    <div class="card toolbar">
+      <div class="row">
+        <div class="stats">
+          <span><b id="st-found">0</b> found</span>
+          <span><b id="st-shown">0</b> shown</span>
+          <span><b id="st-hd">0</b> upgraded to HD</span>
+          <span><b id="st-pages">0</b> pages</span>
+          <span><b id="st-sel">0</b> selected</span>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn" id="sel-all">Select all shown</button>
+        <button class="btn" id="sel-none">Clear</button>
+        <select id="convert" title="Convert JPG/PNG/WebP/AVIF on download">
+          <option value="original">Keep original format</option>
+          <option value="jpg">Convert to JPG</option>
+          <option value="png">Convert to PNG</option>
+          <option value="webp">Convert to WebP</option>
+        </select>
+        <button class="btn primary" id="zip" disabled>Download ZIP</button>
+      </div>
+      <div class="pills" id="pills"></div>
+      <div class="filters">
+        <label>Min width <input type="number" id="minW" value="0" min="0"> px</label>
+        <label>Min height <input type="number" id="minH" value="0" min="0"> px</label>
+        <label>Min size <input type="number" id="minKB" value="0" min="0"> KB</label>
+        <label><input type="checkbox" id="hideTiny" checked> Hide icons under 64px</label>
+        <input type="text" id="search" placeholder="Filter by URL or alt text">
+        <div class="spacer"></div>
+        <label>Sort <select id="sort">
+          <option value="found">Order found</option>
+          <option value="area">Largest first</option>
+          <option value="bytes">File size</option>
+          <option value="fmt">Format</option>
+          <option value="page">Page</option>
+        </select></label>
+      </div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" style="display:none">No images match the current filters.</div>
+  </section>
+</div>
+
+<footer class="foot">Finds images a site makes public. Please respect each site's copyright and terms of use.</footer>
+<div class="lightbox" id="lb">
+  <div class="lb-img" style="position:relative">
+    <button class="lb-close" id="lb-close" aria-label="Close">✕</button>
+    <button class="lb-nav lb-prev" id="lb-prev" aria-label="Previous">‹</button>
+    <img id="lb-img" alt="">
+  </div>
+  <button class="lb-nav lb-next" id="lb-next" aria-label="Next">›</button>
+  <aside class="lb-side">
+    <h3 id="lb-title">Image</h3>
+    <dl id="lb-info"></dl>
+    <div class="row">
+      <button class="btn primary" id="lb-dl">Download</button>
+      <button class="btn" id="lb-copy">Copy URL</button>
+      <button class="btn" id="lb-sel">Select</button>
+    </div>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  const state = { items: [], byId: new Map(), selected: new Set(), mode: 'single', fmt: 'all', es: null, pages: 0, running: false };
+  const FMT_ORDER = ['jpg', 'png', 'webp', 'avif', 'gif', 'svg', 'ico', 'bmp', 'other'];
+  const TYPE_EXT = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/pjpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico', 'image/bmp': 'bmp', 'image/tiff': 'tiff' };
+
+  /* ---------- helpers ---------- */
+  const proxied = (url, ref) => url.startsWith('data:') ? url : `/api/img?u=${encodeURIComponent(url)}${ref ? '&ref=' + encodeURIComponent(ref) : ''}`;
+  const fmtBytes = (n) => n == null ? '' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let toastT;
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+  function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+  function normalizeFmt(e) { e = (e || '').toLowerCase(); if (e === 'jpeg') return 'jpg'; return FMT_ORDER.includes(e) ? e : (e ? 'other' : ''); }
+
+  /* ---------- tabs & options ---------- */
+  $$('.tab').forEach((t) => t.onclick = () => {
+    $$('.tab').forEach((x) => x.classList.toggle('active', x === t));
+    $$('.pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + t.dataset.tab));
+  });
+  $$('#mode button').forEach((b) => b.onclick = () => {
+    state.mode = b.dataset.mode;
+    $$('#mode button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#crawl-opts').classList.toggle('hidden', state.mode !== 'crawl');
+  });
+  // Safari can't encode WebP from a canvas — disable that option there.
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 1;
+    if (!c.toDataURL('image/webp').startsWith('data:image/webp')) {
+      const o = $('#convert option[value=webp]'); o.disabled = true; o.textContent = 'Convert to WebP (use Chrome)';
+    }
+  } catch {}
+  fetch('/api/info').then((r) => r.json()).then((info) => {
+    if (!info.render) {
+      $('#render').disabled = true; $('#render-note').textContent = '(npm install puppeteer)';
+      if (info.hosted) $('#render-wrap').style.display = 'none';
+    }
+    if (info.maxPages) { $('#maxPages').max = info.maxPages; $('#maxPages').title = `Up to ${info.maxPages}`; }
+  }).catch(() => {});
+
+  /* ---------- running an extraction ---------- */
+  function reset() {
+    state.items = []; state.byId.clear(); state.selected.clear(); state.pages = 0; state.fmt = 'all';
+    $('#grid').innerHTML = ''; $('#log').innerHTML = '';
+    loadQ.length = 0; headQ.length = 0;
+    $('#results').classList.add('show');
+    updateStats(); renderPills();
+  }
+  function setRunning(on) {
+    state.running = on;
+    $('#go').disabled = on; $('#go-bulk').disabled = on; $('#go-html').disabled = on;
+    $('#stop').style.display = on ? '' : 'none';
+    $('#progress').classList.toggle('show', true);
+    if (!on) $('#bar').classList.remove('indef');
+  }
+  function start(urls) {
+    urls = urls.map((s) => s.trim()).filter(Boolean);
+    if (!urls.length) return toast('Enter a URL first');
+    if (state.es) state.es.close();
+    reset(); setRunning(true);
+    $('#bar').classList.add('indef'); $('#bar i').style.width = '';
+    $('#status').textContent = 'Starting…'; $('#pagecount').textContent = '';
+    const p = new URLSearchParams({
+      urls: urls.join('\n'), mode: state.mode, maxPages: Math.min(+$('#maxPages').value || 50, +$('#maxPages').max || 2000), depth: $('#depth').value,
+      sitemap: $('#sitemap').checked ? 1 : 0, css: $('#css').checked ? 1 : 0, scripts: $('#scripts').checked ? 1 : 0,
+      svg: $('#svg').checked ? 1 : 0, render: $('#render').checked ? 1 : 0,
+    });
+    const es = new EventSource('/api/extract?' + p);
+    state.es = es;
+    es.addEventListener('status', (e) => { $('#status').textContent = JSON.parse(e.data).msg; });
+    es.addEventListener('images', (e) => addItems(JSON.parse(e.data).items));
+    es.addEventListener('page', (e) => {
+      const d = JSON.parse(e.data);
+      state.pages = d.done;
+      const li = document.createElement('li');
+      if (d.error) li.className = 'err';
+      li.innerHTML = `<b>${d.error ? 'error' : d.images + ' img'}</b><span title="${esc(d.url)}">${esc(d.url)}${d.error ? ' — ' + esc(d.error) : ''}</span>`;
+      $('#log').prepend(li);
+      const planned = Math.min(d.maxPages, d.done + d.queued);
+      $('#pagecount').textContent = `${d.done} / ${planned} pages`;
+      if (state.mode === 'crawl') { $('#bar').classList.remove('indef'); $('#bar i').style.width = Math.round((d.done / Math.max(planned, 1)) * 100) + '%'; }
+      updateStats();
+    });
+    es.addEventListener('fatal', (e) => { toast(JSON.parse(e.data).error); finish('Stopped'); });
+    es.addEventListener('done', (e) => {
+      const d = JSON.parse(e.data);
+      finish(`Done — ${d.images} images from ${d.pages} page${d.pages === 1 ? '' : 's'}` + (d.limitHit ? ' (page limit reached — raise “Max pages” to go further)' : ''));
+    });
+    es.onerror = () => { if (state.running) finish('Connection closed'); };
+  }
+  function finish(msg) {
+    if (state.es) { state.es.close(); state.es = null; }
+    setRunning(false);
+    $('#bar i').style.width = '100%';
+    $('#status').textContent = msg;
+  }
+  $('#form-single').onsubmit = (e) => { e.preventDefault(); start([$('#url').value]); };
+  $('#go-bulk').onclick = () => start($('#bulk').value.split(/\n+/));
+  $('#stop').onclick = () => finish('Stopped');
+  $('#go-html').onclick = async () => {
+    const html = $('#html-in').value;
+    if (!html.trim()) return toast('Paste some HTML first');
+    reset(); $('#progress').classList.remove('show');
+    const r = await fetch('/api/html', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ html, base: $('#html-base').value }) });
+    const { items } = await r.json();
+    addItems(items);
+    toast(`${items.length} images found`);
+  };
+
+  /* ---------- tiles ---------- */
+  let seq = 0;
+  function addItems(items) {
+    const frag = document.createDocumentFragment();
+    for (const it of items) {
+      const rec = { ...it, key: ++seq, w: 0, h: 0, bytes: null, fmt: normalizeFmt(it.ext), status: 'loading', try: 0, src: null };
+      state.items.push(rec); state.byId.set(rec.key, rec);
+      const el = document.createElement('div');
+      el.className = 'tile loading';
+      el.dataset.key = rec.key;
+      el.innerHTML = `<div class="thumb"><img alt="${esc(it.alt || '')}" decoding="async"></div>
+        <span class="check">✓</span><div class="badges"></div>
+        <div class="actions"><button data-a="view">View</button><button data-a="dl">⤓</button></div>
+        <div class="meta"><b class="dims">…</b><span class="size"></span></div>`;
+      rec.el = el;
+      frag.appendChild(el);
+      loadQ.push(rec);
+    }
+    $('#grid').appendChild(frag);
+    pump();
+    updateStats(); renderPillsSoon(); applyFiltersSoon();
+  }
+
+  // Load images a few at a time, trying the HD URL first and falling back.
+  const loadQ = []; let loading = 0; const MAX_LOAD = 8;
+  function pump() {
+    while (loading < MAX_LOAD && loadQ.length) { loading++; tryLoad(loadQ.shift()); }
+  }
+  function tryLoad(rec) {
+    const img = rec.el.querySelector('img');
+    const url = rec.tries[rec.try];
+    let settled = false;
+    const timer = setTimeout(() => fail(), 30000);
+    function ok() {
+      if (settled) return; settled = true; clearTimeout(timer);
+      rec.w = img.naturalWidth; rec.h = img.naturalHeight; rec.src = url; rec.status = 'ok';
+      rec.isHd = rec.upgraded && rec.try === 0;
+      if (!rec.fmt) rec.fmt = normalizeFmt(extFromUrl(url));
+      rec.el.classList.remove('loading');
+      rec.el.querySelector('.dims').textContent = rec.w && rec.h ? `${rec.w} × ${rec.h}` : 'vector';
+      renderBadges(rec);
+      loading--; pump();
+      headQ.push(rec); pumpHead();
+      updateStats(); renderPillsSoon(); applyFiltersSoon();
+    }
+    function fail() {
+      if (settled) return; settled = true; clearTimeout(timer);
+      img.onload = img.onerror = null;
+      rec.try++;
+      if (rec.try < rec.tries.length) { tryLoad(rec); return; }
+      rec.status = 'fail'; rec.el.remove();
+      loading--; pump(); updateStats(); renderPillsSoon();
+    }
+    img.onload = ok; img.onerror = fail;
+    img.src = proxied(url, rec.page);
+  }
+  function extFromUrl(u) {
+    if (u.startsWith('data:')) { const m = u.match(/^data:(image\/[^;,]+)/); return m ? TYPE_EXT[m[1]] || '' : ''; }
+    try { const m = new URL(u).pathname.match(/\.([a-z0-9]{2,5})$/i); return m ? m[1] : ''; } catch { return ''; }
+  }
+
+  // HEAD requests to learn true file type and size.
+  const headQ = []; let heading = 0;
+  function pumpHead() {
+    while (heading < 6 && headQ.length) {
+      const rec = headQ.shift();
+      if (rec.src.startsWith('data:')) { rec.verified = true; rec.bytes = rec.src.length; rec.el.querySelector('.size').textContent = fmtBytes(rec.bytes); continue; }
+      heading++;
+      fetch(proxied(rec.src, rec.page), { method: 'HEAD' }).then((r) => {
+        const t = (r.headers.get('content-type') || '').split(';')[0];
+        if (t && !/^image\/|octet-stream|binary/.test(t)) { dropRec(rec); return; }
+        rec.verified = true;
+        if (TYPE_EXT[t]) rec.fmt = normalizeFmt(TYPE_EXT[t]);
+        const s = r.headers.get('x-size');
+        if (s) rec.bytes = +s;
+        rec.el.querySelector('.size').textContent = fmtBytes(rec.bytes);
+        renderBadges(rec);
+      }).catch(() => { rec.verified = true; })
+        .finally(() => { heading--; pumpHead(); renderPillsSoon(); applyFiltersSoon(); });
+    }
+  }
+  // JPEG check: trust the server's content type; fall back to the file extension.
+  function isJpeg(type, url) {
+    if (/^image\/p?jpe?g$/i.test(type)) return true;
+    if (!type || /octet-stream|binary/.test(type)) return /^(jpe?g|jfif)$/i.test(extFromUrl(url));
+    return false;
+  }
+  function dropRec(rec) {
+    rec.status = 'fail'; rec.el.remove();
+    state.selected.delete(rec.key);
+    updateStats(); applyFiltersSoon();
+  }
+  function renderBadges(rec) {
+    rec.el.querySelector('.badges').innerHTML =
+      (rec.isHd ? '<span class="badge hd" title="Upgraded from a resized thumbnail">HD</span>' : '') +
+      (rec.fmt ? `<span class="badge">${rec.fmt}</span>` : '');
+  }
+
+  /* ---------- filtering / sorting ---------- */
+  function passes(rec) {
+    if (rec.status !== 'ok' || !rec.verified) return false;
+    if (state.fmt !== 'all' && (rec.fmt || 'other') !== state.fmt) return false;
+    const minW = +$('#minW').value || 0, minH = +$('#minH').value || 0, minKB = +$('#minKB').value || 0;
+    const vector = rec.fmt === 'svg' && (!rec.w || !rec.h);
+    if (!vector) {
+      if (rec.w < minW || rec.h < minH) return false;
+      if ($('#hideTiny').checked && (rec.w < 64 || rec.h < 64)) return false;
+    } else if ($('#hideTiny').checked && rec.kind === 'inline SVG' && rec.w && rec.w < 64) return false;
+    if (minKB && (rec.bytes == null || rec.bytes < minKB * 1024)) return false;
+    const q = $('#search').value.trim().toLowerCase();
+    if (q && !(rec.src + ' ' + rec.alt + ' ' + rec.page).toLowerCase().includes(q)) return false;
+    return true;
+  }
+  function filtersActive() { return state.fmt !== 'all' || +$('#minW').value || +$('#minH').value || +$('#minKB').value || $('#search').value.trim(); }
+  function applyFilters() {
+    let shown = 0;
+    for (const rec of state.items) {
+      if (rec.status === 'fail') continue;
+      const v = passes(rec);
+      rec.el.classList.toggle('hidden', !v);
+      if (v && rec.status === 'ok') shown++;
+    }
+    $('#st-shown').textContent = shown;
+    $('#empty').style.display = shown || state.running ? 'none' : '';
+    updateStats();
+  }
+  const applyFiltersSoon = debounce(applyFilters, 120);
+  ['#minW', '#minH', '#minKB', '#hideTiny', '#search'].forEach((s) => $(s).addEventListener('input', applyFiltersSoon));
+
+  function renderPills() {
+    if (!$('#pills')) return;
+    const counts = {};
+    for (const r of state.items) if (r.status === 'ok') counts[r.fmt || 'other'] = (counts[r.fmt || 'other'] || 0) + 1;
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const fmts = FMT_ORDER.filter((f) => counts[f]);
+    $('#pills').innerHTML = [`<button class="pill ${state.fmt === 'all' ? 'on' : ''}" data-f="all">All<small>${total}</small></button>`]
+      .concat(fmts.map((f) => `<button class="pill ${state.fmt === f ? 'on' : ''}" data-f="${f}">${f.toUpperCase()}<small>${counts[f]}</small></button>`)).join('');
+  }
+  const renderPillsSoon = debounce(renderPills, 200);
+  if ($('#pills')) $('#pills').onclick = (e) => { const b = e.target.closest('.pill'); if (!b) return; state.fmt = b.dataset.f; renderPills(); applyFilters(); };
+
+  $('#sort').onchange = () => {
+    const k = $('#sort').value;
+    const sorted = [...state.items].filter((r) => r.status !== 'fail').sort((a, b) =>
+      k === 'area' ? b.w * b.h - a.w * a.h :
+      k === 'bytes' ? (b.bytes || 0) - (a.bytes || 0) :
+      k === 'fmt' ? (a.fmt || 'zz').localeCompare(b.fmt || 'zz') :
+      k === 'page' ? a.page.localeCompare(b.page) || a.key - b.key : a.key - b.key);
+    const g = $('#grid');
+    sorted.forEach((r) => g.appendChild(r.el));
+  };
+
+  function updateStats() {
+    const ok = state.items.filter((r) => r.status === 'ok' && r.verified);
+    $('#st-found').textContent = ok.length;
+    $('#st-hd').textContent = ok.filter((r) => r.isHd).length;
+    $('#st-pages').textContent = state.pages;
+    $('#st-sel').textContent = state.selected.size;
+    $('#zip').disabled = !state.selected.size;
+    $('#zip').textContent = state.selected.size ? `Download ${state.selected.size} as ZIP` : 'Download ZIP';
+  }
+
+  /* ---------- selection ---------- */
+  function toggleSel(rec, force) {
+    const on = force ?? !state.selected.has(rec.key);
+    if (on) state.selected.add(rec.key); else state.selected.delete(rec.key);
+    rec.el.classList.toggle('sel', on);
+    updateStats();
+  }
+  $('#grid').onclick = (e) => {
+    const tile = e.target.closest('.tile'); if (!tile) return;
+    const rec = state.byId.get(+tile.dataset.key);
+    if (rec.status !== 'ok') return;
+    const a = e.target.closest('[data-a]');
+    if (a && a.dataset.a === 'view') return openLb(rec);
+    if (a && a.dataset.a === 'dl') return downloadOne(rec);
+    toggleSel(rec);
+  };
+  $('#grid').ondblclick = (e) => { const t = e.target.closest('.tile'); if (t) openLb(state.byId.get(+t.dataset.key)); };
+  $('#sel-all').onclick = () => state.items.forEach((r) => r.status === 'ok' && !r.el.classList.contains('hidden') && toggleSel(r, true));
+  $('#sel-none').onclick = () => state.items.forEach((r) => r.status === 'ok' && toggleSel(r, false));
+
+  /* ---------- lightbox ---------- */
+  let lbRec = null;
+  function visibleList() { return [...$('#grid').children].map((el) => state.byId.get(+el.dataset.key)).filter((r) => r.status === 'ok' && !r.el.classList.contains('hidden')); }
+  function openLb(rec) {
+    lbRec = rec;
+    $('#lb-img').src = proxied(rec.src, rec.page);
+    $('#lb-title').textContent = rec.alt || fileBase(rec.src) || 'Image';
+    const rows = [
+      ['Dimensions', rec.w ? `${rec.w} × ${rec.h}px` : 'vector'], ['Format', (rec.fmt || '?').toUpperCase()], ['File size', fmtBytes(rec.bytes) || '—'],
+      ['Found as', rec.kind + (rec.isHd ? ' → upgraded to full size' : '')],
+      ['Image URL', rec.src.startsWith('data:') ? '(inline)' : `<a href="${esc(rec.src)}" target="_blank" rel="noopener">${esc(rec.src)}</a>`],
+      rec.isHd ? ['Thumbnail', `<a href="${esc(rec.tries[1])}" target="_blank" rel="noopener">${esc(rec.tries[1])}</a>`] : null,
+      ['On page', rec.page ? `<a href="${esc(rec.page)}" target="_blank" rel="noopener">${esc(rec.page)}</a>` : '—'],
+    ].filter(Boolean);
+    $('#lb-info').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('#lb-sel').textContent = state.selected.has(rec.key) ? 'Deselect' : 'Select';
+    $('#lb').classList.add('show');
+  }
+  function lbStep(d) { const l = visibleList(); const i = l.indexOf(lbRec); if (l.length) openLb(l[(i + d + l.length) % l.length]); }
+  $('#lb-close').onclick = () => $('#lb').classList.remove('show');
+  $('#lb-prev').onclick = () => lbStep(-1);
+  $('#lb-next').onclick = () => lbStep(1);
+  $('#lb-dl').onclick = () => downloadOne(lbRec);
+  $('#lb-sel').onclick = () => { toggleSel(lbRec); $('#lb-sel').textContent = state.selected.has(lbRec.key) ? 'Deselect' : 'Select'; };
+  $('#lb-copy').onclick = () => navigator.clipboard.writeText(lbRec.src).then(() => toast('URL copied'));
+  document.addEventListener('keydown', (e) => {
+    if (!$('#lb').classList.contains('show')) return;
+    if (e.key === 'Escape') $('#lb').classList.remove('show');
+    if (e.key === 'ArrowLeft') lbStep(-1);
+    if (e.key === 'ArrowRight') lbStep(1);
+  });
+
+  /* ---------- downloading ---------- */
+  function fileBase(u) {
+    if (u.startsWith('data:')) return '';
+    try { return decodeURIComponent(new URL(u).pathname.split('/').filter(Boolean).pop() || ''); } catch { return ''; }
+  }
+  async function getBlob(rec) {
+    if (rec.src.startsWith('data:')) return await (await fetch(rec.src)).blob();
+    const r = await fetch(proxied(rec.src, rec.page));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.blob();
+  }
+  async function convert(blob, to) {
+    if (to === 'original' || /svg|gif|icon/.test(blob.type)) return blob;
+    const mime = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[to];
+    if (to === 'jpg') {
+      // Check the real bytes: every JPEG starts with FF D8 FF, whatever the server claims.
+      const head = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+      if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return new Blob([blob], { type: mime });
+    } else if (blob.type === mime) return blob;
+    try {
+      const bmp = await createImageBitmap(blob);
+      const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+      const ctx = c.getContext('2d');
+      if (to === 'jpg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+      ctx.drawImage(bmp, 0, 0);
+      const out = await new Promise((res) => c.toBlob(res, mime, 0.92));
+      return out || blob;
+    } catch { return blob; }
+  }
+  function nameFor(rec, blob, used) {
+    let base = fileBase(rec.src).replace(/\.[a-z0-9]{2,5}$/i, '') || (rec.kind === 'inline SVG' ? 'inline-svg' : 'image');
+    base = base.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'image';
+    const ext = TYPE_EXT[blob.type] || (rec.fmt === 'other' ? '' : rec.fmt) || extFromUrl(rec.src) || 'img';
+    let name = `${base}.${ext}`, n = 2;
+    while (used.has(name.toLowerCase())) name = `${base}-${n++}.${ext}`;
+    used.add(name.toLowerCase());
+    return name;
+  }
+  function saveBlob(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  async function downloadOne(rec) {
+    try {
+      const blob = await convert(await getBlob(rec), $('#convert').value);
+      saveBlob(blob, nameFor(rec, blob, new Set()));
+    } catch (e) { toast('Download failed: ' + e.message); }
+  }
+
+  // Minimal ZIP writer (stored, no compression — images are already compressed)
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(buf) { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+  function makeZip(files) {
+    const enc = new TextEncoder(); const parts = []; const central = []; let offset = 0;
+    const d = new Date();
+    const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    for (const f of files) {
+      const name = enc.encode(f.name); const crc = crc32(f.data); const size = f.data.length;
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true); lh.setUint32(14, crc, true);
+      lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(lh.buffer, name, f.data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true); ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true);
+      ch.setUint16(28, name.length, true); ch.setUint16(30, 0, true); ch.setUint16(32, 0, true); ch.setUint16(34, 0, true); ch.setUint16(36, 0, true);
+      ch.setUint32(38, 0, true); ch.setUint32(42, offset, true);
+      central.push(ch.buffer, name);
+      offset += 30 + name.length + size;
+    }
+    const cdSize = central.reduce((s, p) => s + p.byteLength, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+  }
+  $('#zip').onclick = async () => {
+    const recs = state.items.filter((r) => state.selected.has(r.key) && r.status === 'ok');
+    if (!recs.length) return;
+    const btn = $('#zip'); btn.disabled = true;
+    const to = $('#convert').value; const used = new Set(); const files = []; let done = 0, failed = 0;
+    const queue = [...recs];
+    async function w() {
+      while (queue.length) {
+        const rec = queue.shift();
+        try {
+          const blob = await convert(await getBlob(rec), to);
+          files.push({ rec, name: nameFor(rec, blob, used), data: new Uint8Array(await blob.arrayBuffer()) });
+        } catch { failed++; }
+        btn.textContent = `Preparing ${++done} / ${recs.length}…`;
+      }
+    }
+    await Promise.all([w(), w(), w(), w()]);
+    files.sort((a, b) => a.rec.key - b.rec.key);
+    let host = 'images';
+    try { host = new URL(recs[0].page).hostname.replace(/^www\./, ''); } catch {}
+    saveBlob(makeZip(files), `${host}-images.zip`);
+    toast(`Zipped ${files.length} images` + (failed ? ` (${failed} failed)` : ''));
+    btn.disabled = false; updateStats();
+  };
+})();
+</script>
+</body>
+</html>

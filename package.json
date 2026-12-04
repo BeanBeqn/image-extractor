@@ -1,0 +1,9 @@
+{
+  "name": "image-extractor",
+  "version": "2.0.0",
+  "description": "Extract every image from a web page or a whole website in full resolution",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "enable-js": "npm install puppeteer" },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
